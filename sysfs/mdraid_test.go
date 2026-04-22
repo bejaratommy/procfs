@@ -125,6 +125,42 @@ func TestMdraidStats(t *testing.T) {
 			SyncAction:    "recover",
 			SyncCompleted: 0.7500458659491194,
 		},
+		// md7: raid1 with sync_completed="delayed" (kernel queues the check but
+		// another array is already syncing). SyncCompleted must remain 0.
+		{
+			Device:          "md7",
+			Level:           "raid1",
+			ArrayState:      "clean",
+			MetadataVersion: "1.2",
+			Disks:           2,
+			Components: []MdraidComponent{
+				{Device: "sdy", State: "in_sync"},
+				{Device: "sdz", State: "in_sync"},
+			},
+			UUID:          "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+			SyncAction:    "check",
+			SyncCompleted: 0,
+		},
+		// md8: raid10 undergoing a reshape; raid_disks contains "4 (2)" where
+		// the first value is the target count and the second is the current count.
+		// Disks must be parsed as the target value (4).
+		{
+			Device:          "md8",
+			Level:           "raid10",
+			ArrayState:      "active",
+			MetadataVersion: "1.2",
+			Disks:           4,
+			Components: []MdraidComponent{
+				{Device: "sdba", State: "in_sync"},
+				{Device: "sdbb", State: "in_sync"},
+				{Device: "sdbc", State: "in_sync"},
+				{Device: "sdbd", State: "in_sync"},
+			},
+			UUID:          "b2c3d4e5-f6a7-8901-bcde-f12345678901",
+			ChunkSize:     524288,
+			SyncAction:    "reshape",
+			SyncCompleted: 0.5,
+		},
 	}
 
 	if diff := cmp.Diff(want, got); diff != "" {

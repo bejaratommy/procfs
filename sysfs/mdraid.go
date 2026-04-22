@@ -17,7 +17,9 @@ package sysfs
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/prometheus/procfs/internal/util"
@@ -81,7 +83,7 @@ func (fs FS) Mdraids() ([]Mdraid, error) {
 			return mdraids, err
 		}
 
-		if val, err := util.ReadUintFromFile(filepath.Join(path, "raid_disks")); err == nil {
+		if val, err := readMdraidRaidDisks(filepath.Join(path, "raid_disks")); err == nil {
 			md.Disks = val
 		} else {
 			return mdraids, err
@@ -136,7 +138,11 @@ func (fs FS) Mdraids() ([]Mdraid, error) {
 			}
 
 			if val, err := util.SysReadFile(filepath.Join(path, "sync_completed")); err == nil {
-				if val != "none" {
+				// The sync_completed file contains either:
+				//   - "none": no sync operation in progress
+				//   - "delayed": sync is queued but waiting for another array to finish
+				//   - "N / M": N sectors completed out of M total sectors
+				if val != "none" && val != "delayed" {
 					var a, b uint64
 
 					// File contains two values representing the fraction of number of completed
@@ -156,4 +162,32 @@ func (fs FS) Mdraids() ([]Mdraid, error) {
 	}
 
 	return mdraids, nil
+}
+
+// readMdraidRaidDisks reads the raid_disks sysfs file and parses the disk count.
+//
+// The file normally contains a plain integer, but during an array reshape the
+// kernel writes two numbers separated by a space, e.g. "11 (10)", where the
+// first value is the target disk count and the parenthesised value is the
+// current count. Additionally, the file may be empty for arrays in the
+// "clear" state (e.g. Intel VROC container members). Both cases are handled
+// gracefully: an empty file yields 0, and only the first token is parsed.
+func readMdraidRaidDisks(path string) (uint64, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return 0, err
+	}
+
+	s := strings.TrimSpace(string(data))
+	if s == "" {
+		return 0, nil
+	}
+
+	// During reshape, the file contains "<new> (<current>)"; parse only the
+	// first field.
+	if i := strings.IndexByte(s, ' '); i != -1 {
+		s = s[:i]
+	}
+
+	return strconv.ParseUint(s, 10, 64)
 }
