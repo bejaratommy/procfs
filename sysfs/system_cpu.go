@@ -16,6 +16,7 @@
 package sysfs
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -282,6 +283,14 @@ func parseCpufreqCpuinfo(cpuPath string) (*SystemCPUCpufreqStats, error) {
 		v, err := util.ReadUintFromFile(filepath.Join(cpuPath, f))
 		if err != nil {
 			if os.IsNotExist(err) || os.IsPermission(err) {
+				continue
+			}
+			// Some cpufreq drivers report "<unknown>" when a frequency
+			// cannot be determined (e.g. cpuinfo_cur_freq/scaling_cur_freq
+			// on CPUs whose current frequency is not readable). Treat such
+			// values as unavailable instead of failing the whole CPU.
+			var numErr *strconv.NumError
+			if errors.As(err, &numErr) && numErr.Num == "<unknown>" {
 				continue
 			}
 			return &SystemCPUCpufreqStats{}, err

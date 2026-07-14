@@ -163,8 +163,10 @@ func TestSystemCpufreq(t *testing.T) {
 			},
 		},
 		// The following files are missing for the second CPU:
-		// * `scaling_cur_freq`
 		// * `trans_table`
+		// `scaling_cur_freq` holds the literal "<unknown>", which some
+		// drivers emit when the current frequency cannot be determined; it
+		// must be reported as unavailable (nil) rather than failing the parse.
 		{
 			Name:                     "1",
 			CpuinfoCurrentFrequency:  makeUint64(1200195),
